@@ -10,14 +10,21 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS & JS untuk Peta Interaktif -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- QRCode.js untuk E-Voucher Unik -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
     <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; scroll-behavior: smooth; }
         .light-card {
-            background: rgba(255, 255, 255, 0.95);
+            background: rgba(255, 255, 255, 0.96);
             backdrop-filter: blur(12px);
             border: 1px solid rgba(16, 185, 129, 0.2);
             box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
         }
+        #map { height: 460px; width: 100%; border-radius: 1.5rem; z-index: 10; }
         @media print {
             body * { visibility: hidden; }
             #ticketCard, #ticketCard * { visibility: visible; }
@@ -26,7 +33,7 @@
                 left: 0;
                 top: 0;
                 width: 100%;
-                border: none !important;
+                border: 2px solid #10b981 !important;
                 box-shadow: none !important;
                 background: #ffffff !important;
             }
@@ -36,10 +43,13 @@
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-emerald-500 selection:text-white">
 
+    <!-- Toast Notifikasi Real-time (Fitur 12) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm no-print"></div>
+
     <!-- Top Navigation Bar -->
     <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-emerald-100 shadow-sm no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-            <div class="flex items-center space-x-3">
+            <a href="#" class="flex items-center space-x-3">
                 <div class="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-600/20">
                     <i class="fa-solid fa-compass text-white text-xl font-bold"></i>
                 </div>
@@ -47,985 +57,297 @@
                     <span class="text-xl font-extrabold tracking-tight bg-gradient-to-r from-emerald-600 to-teal-700 bg-clip-text text-transparent">AcehSmartTourism</span>
                     <span class="block text-xs text-emerald-600 font-semibold">Cultural & Ecotourism Tech</span>
                 </div>
-            </div>
-            <nav class="hidden lg:flex items-center space-x-6 text-sm font-semibold text-slate-600">
-                <a href="#destinasi" class="hover:text-emerald-600 transition">Destinasi</a>
-                <a href="#adat" class="hover:text-emerald-600 transition">Adat & Etika</a>
+            </a>
+            <nav class="hidden xl:flex items-center space-x-5 text-xs font-bold text-slate-600">
+                <a href="#destinasi" class="hover:text-emerald-600 transition">Destinasi & Peta</a>
+                <a href="#itinerary" class="hover:text-emerald-600 transition">Itinerary</a>
+                <a href="#adat" class="hover:text-emerald-600 transition">Islam & Kearifan Lokal</a>
                 <a href="#booking" class="hover:text-emerald-600 transition">Pemesanan</a>
-                <a href="#suvenir" class="hover:text-emerald-600 transition">Suvenir</a>
-                <a href="#mitra" class="hover:text-emerald-600 transition">Mitra & Kontak</a>
+                <a href="#suvenir" class="hover:text-emerald-600 transition">Toko UMKM</a>
+                <a href="#ulasan" class="hover:text-emerald-600 transition">Ulasan</a>
+                <a href="#tentang" class="hover:text-emerald-600 transition">Tentang & FAQ</a>
             </nav>
-            <div class="flex items-center space-x-2 sm:space-x-3">
-                <!-- Tombol Panel Admin (Pesanan Masuk) -->
-                <button onclick="toggleAdminModal()" class="relative bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition flex items-center shadow">
-                    <i class="fa-solid fa-user-shield text-emerald-400 mr-1.5"></i> Panel Admin
-                    <span id="adminBadge" class="ml-2 bg-emerald-500 text-slate-950 text-xs px-2 py-0.5 rounded-full font-extrabold">0</span>
+            <div class="flex items-center space-x-2">
+                <!-- Tombol Riwayat Pesanan Pengunjung (Fitur 10) -->
+                <button onclick="openHistoryModal()" class="relative bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-2 rounded-xl font-bold text-xs transition flex items-center">
+                    <i class="fa-solid fa-clock-rotate-left text-emerald-600 mr-1.5"></i> Riwayat
+                    <span id="historyBadge" class="ml-1.5 bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+                <!-- Tombol Panel Admin (Fitur 11) -->
+                <button onclick="toggleAdminModal()" class="relative bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 rounded-xl font-bold text-xs transition flex items-center shadow">
+                    <i class="fa-solid fa-user-shield text-emerald-400 mr-1.5"></i> Admin
+                    <span id="adminBadge" class="ml-1.5 bg-emerald-500 text-slate-950 text-[10px] px-1.5 py-0.5 rounded-full font-extrabold">0</span>
                 </button>
                 <!-- Tombol Keranjang -->
-                <a href="#keranjang" class="relative bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm transition flex items-center">
-                    <i class="fa-solid fa-cart-shopping mr-1.5"></i>
-                    <span id="cartCount" class="bg-emerald-600 text-white text-xs px-2 py-0.5 rounded-full">0</span>
+                <a href="#keranjang" class="relative bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-3 py-2 rounded-xl font-bold text-xs transition flex items-center">
+                    <i class="fa-solid fa-cart-shopping mr-1.5 text-amber-600"></i>
+                    <span id="cartCount" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
                 </a>
             </div>
         </div>
     </header>
 
     <!-- Hero Section -->
-    <section class="relative py-20 lg:py-28 overflow-hidden bg-gradient-to-b from-emerald-50/70 via-white to-slate-50 no-print">
+    <section class="relative py-16 lg:py-24 overflow-hidden bg-gradient-to-b from-emerald-50/80 via-white to-slate-50 no-print">
         <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#10b981_1px,transparent_1px)] [background-size:16px_16px]"></div>
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-            <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 mb-6 shadow-sm">
-                <i class="fa-solid fa-leaf"></i> Sektor Pariwisata, Kebudayaan & Ekoturisme Berbasis Kearifan Lokal
+            <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 mb-5 shadow-sm">
+                <i class="fa-solid fa-leaf"></i> Pariwisata Halal, Kebudayaan & Ekoturisme Berbasis Kearifan Lokal Aceh
             </span>
             <h1 class="text-4xl sm:text-6xl font-extrabold text-slate-900 tracking-tight max-w-4xl mx-auto leading-tight">
                 Transformasi Digital Pariwisata <span class="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 bg-clip-text text-transparent">Tanah Rencong</span>
             </h1>
-            <p class="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto font-normal">
-                Platform terpadu reservasi destinasi unggulan berbasis lembaga adat Aceh serta e-commerce langsung pengrajin dan kuliner lokal.
+            <p class="mt-5 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">
+                Reservasi destinasi wisata terintegrasi lembaga adat (Panglima Laot, Keujruen Blang, Dayah), jadwal ibadah real-time, peta interaktif, dan etalase langsung pengrajin UMKM Aceh.
             </p>
-            <div class="mt-10 flex flex-col sm:flex-row justify-center gap-4">
-                <a href="#destinasi" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-8 py-4 rounded-xl shadow-xl shadow-emerald-600/20 transition text-base">
-                    Jelajahi 12 Destinasi Wisata
+            <div class="mt-8 flex flex-wrap justify-center gap-3">
+                <a href="#destinasi" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-7 py-3.5 rounded-xl shadow-lg shadow-emerald-600/20 transition text-sm">
+                    <i class="fa-solid fa-map-location-dot mr-2"></i> Eksplorasi 12 Destinasi
                 </a>
-                <a href="#adat" class="bg-white hover:bg-slate-100 text-emerald-700 border border-emerald-300 font-bold px-8 py-4 rounded-xl shadow-sm transition text-base">
-                    Panduan Adat & Etika Aceh
+                <a href="#rekomendasi" class="bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold px-7 py-3.5 rounded-xl shadow-sm transition text-sm">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-2"></i> Rekomendasi Perjalanan
+                </a>
+                <a href="#adat" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-7 py-3.5 rounded-xl shadow-sm transition text-sm">
+                    <i class="fa-solid fa-mosque mr-2 text-emerald-400"></i> Jadwal Salat & Kalender Adat
                 </a>
             </div>
         </div>
     </section>
 
-    <!-- Destinasi Section -->
-    <section id="destinasi" class="py-20 bg-slate-100/60 border-t border-slate-200 no-print">
+    <!-- A. FITUR UTAMA: REKOMENDASI PERJALANAN & FILTER DESTINASI (Fitur 3 & 6) -->
+    <section id="destinasi" class="py-16 bg-slate-100/70 border-t border-slate-200 no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center max-w-3xl mx-auto mb-16">
-                <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900">12 Destinasi Wisata & Ekoturisme Aceh</h2>
-                <p class="mt-4 text-slate-600">Eksplorasi keindahan alam, sejarah, dan warisan budaya dengan pendampingan komunitas adat setempat.</p>
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-emerald-700 font-bold text-xs uppercase bg-emerald-100 px-3 py-1 rounded-full">Eksplorasi Cerdas</span>
+                <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-3">12 Destinasi Wisata & Ekoturisme Aceh</h2>
+                <p class="mt-3 text-slate-600 text-sm sm:text-base">Gunakan filter wilayah, kategori, atau asisten rekomendasi minat untuk menemukan destinasi terbaik.</p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <!-- 1. Masjid Raya Baiturrahman -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
+            <!-- Panel Rekomendasi Perjalanan Cerdas (Fitur 3) -->
+            <div id="rekomendasi" class="light-card p-6 rounded-3xl border border-emerald-200 mb-8">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200">
                     <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://www.indonesia.travel/contentassets/4bfdf8e9aec1451d9000ef7915780f73/islamic-attraction-aceh-2.jpeg" alt="Masjid Raya" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Religi & Sejarah</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">1. Masjid Raya Baiturrahman</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Ikon monumental Kota Banda Aceh peninggalan Kesultanan Aceh dengan arsitektur megah bergaya Mughal.</p>
-                            <div class="bg-emerald-50/80 border border-emerald-100 rounded-xl p-2.5 text-xs text-emerald-800">
-                                <i class="fa-solid fa-mosque mr-1"></i> <strong>Nilai Budaya:</strong> Pusat syiar Islam & edukasi sejarah bersama jaringan Dayah lokal.
-                            </div>
-                        </div>
+                        <h3 class="text-lg font-extrabold text-slate-900 flex items-center">
+                            <i class="fa-solid fa-wand-magic-sparkles text-emerald-600 mr-2"></i> Asisten Rekomendasi Perjalanan Wisatawan
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Pilih minat utama atau titik awal keberangkatan Anda untuk rekomendasi paket destinasi instan.</p>
                     </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Banda Aceh</span>
-                        <button onclick="selectDestination('1. Masjid Raya Baiturrahman (Banda Aceh)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="applySmartRec('keluarga')" class="text-xs bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 border border-emerald-200 font-bold px-3.5 py-2 rounded-xl transition">
+                            <i class="fa-solid fa-users mr-1"></i> Wisata Keluarga & Religi
+                        </button>
+                        <button onclick="applySmartRec('bahari')" class="text-xs bg-sky-50 hover:bg-sky-600 hover:text-white text-sky-800 border border-sky-200 font-bold px-3.5 py-2 rounded-xl transition">
+                            <i class="fa-solid fa-water mr-1"></i> Petualangan Bahari & Pantai
+                        </button>
+                        <button onclick="applySmartRec('alam')" class="text-xs bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-800 border border-amber-200 font-bold px-3.5 py-2 rounded-xl transition">
+                            <i class="fa-solid fa-mountain-sun mr-1"></i> Alam, Kopi & Ekoturisme
+                        </button>
+                        <button onclick="resetFilters()" class="text-xs bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-3.5 py-2 rounded-xl transition">
+                            Reset Semua
+                        </button>
                     </div>
                 </div>
 
-                <!-- 2. Pantai Iboih & Pulau Weh -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
+                <!-- Bar Filter Multi-Kriteria (Fitur 6) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-5">
                     <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://www.garispantai.com/wp-content/uploads/2023/05/penginapan-pantai-iboih.jpg" alt="Pulau Weh" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Bahari</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">2. Pantai Iboih & Pulau Weh</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Surga bawah laut dunia dengan spot snorkeling dan diving jernih di Kilometer Nol Indonesia.</p>
-                            <div class="bg-sky-50/80 border border-sky-100 rounded-xl p-2.5 text-xs text-sky-800">
-                                <i class="fa-solid fa-anchor mr-1"></i> <strong>Hukum Adat:</strong> Konservasi terumbu karang diawasi langsung oleh <em>Panglima Laot</em> Lhok Iboih.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Kota Sabang</span>
-                        <button onclick="selectDestination('2. Pantai Iboih & Pulau Weh (Sabang)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 3. Danau Lut Tawar -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSJt5KwSAI6bb0r4MUX9KKEvjxsEw_j1iz4bez-yXqKUBxmmXp_vg9qmsA&s=10" alt="Danau Lut Tawar" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Dataran Tinggi</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">3. Danau Lut Tawar & Takengon</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Keindahan danau vulkanik di dataran tinggi Gayo yang dikelilingi kebun kopi arabika.</p>
-                            <div class="bg-amber-50/80 border border-amber-100 rounded-xl p-2.5 text-xs text-amber-900">
-                                <i class="fa-solid fa-seedling mr-1"></i> <strong>Kearifan Gayo:</strong> Agrowisata kopi & sistem pengairan sawah terpadu bersama <em>Keujruen Blang</em>.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Tengah</span>
-                        <button onclick="selectDestination('3. Danau Lut Tawar & Takengon (Aceh Tengah)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 4. Gunung Leuser -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://asset.kompas.com/crops/iQP1ke3JqE4jx6wAqfOFHhNIUWw=/101x0:686x390/1200x800/data/photo/2022/02/12/620739ff9a632.jpeg" alt="Gunung Leuser" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">UNESCO</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">4. Taman Nasional Gunung Leuser</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Cagar biosfer dunia dan habitat konservasi orangutan Sumatra di Ketambe.</p>
-                            <div class="bg-emerald-50/80 border border-emerald-100 rounded-xl p-2.5 text-xs text-emerald-800">
-                                <i class="fa-solid fa-tree mr-1"></i> <strong>Adat Alas:</strong> Ekoturisme berbasis kearifan masyarakat adat menjaga hutan larangan.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Tenggara</span>
-                        <button onclick="selectDestination('4. Taman Nasional Gunung Leuser (Aceh Tenggara)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 5. Kepulauan Banyak -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://aurorawisata.net/wp-content/uploads/2025/07/pulau-banyak.jpg" alt="Pulau Banyak" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Island Hopping</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">5. Kepulauan Banyak</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Gugusan pulau tropis eksotis berpasir putih bersih dan konservasi penyu hijau.</p>
-                            <div class="bg-sky-50/80 border border-sky-100 rounded-xl p-2.5 text-xs text-sky-800">
-                                <i class="fa-solid fa-compass mr-1"></i> <strong>Aturan Laut:</strong> Jadwal penyeberangan perahu mengikuti kalender adat <em>Panglima Laot</em>.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Singkil</span>
-                        <button onclick="selectDestination('5. Kepulauan Banyak (Aceh Singkil)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 6. Air Terjun Blang Kolak -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://cdn.langit7.id/foto/1200/langit7/berita/2021/06/22/1/25/menikmati-panorama-air-terjun-blang-kolam-aceh-rcd.jpg" alt="Blang Kolak" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Ekoturisme</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">6. Air Terjun Blang Kolak</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Keindahan air terjun alami yang menjadi sumber mata air irigasi pertanian masyarakat.</p>
-                            <div class="bg-amber-50/80 border border-amber-100 rounded-xl p-2.5 text-xs text-amber-900">
-                                <i class="fa-solid fa-water mr-1"></i> <strong>Peran Adat:</strong> Kebersihan hulu aliran air dijaga bersama lembaga <em>Keujruen Blang</em>.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Tengah</span>
-                        <button onclick="selectDestination('6. Air Terjun Blang Kolak (Aceh Tengah)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 7. Pantai Lampuuk -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://genpi.id/wp-content/uploads/2020/09/Foto-Gambar-Pantai-Lampuuk-Aceh-Besar-@aneukaceh_travel.jpg" alt="Lampuuk" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Pantai</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">7. Pantai Lhok Nga & Lampuuk</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Garisan pantai pasir putih luas favorit peselancar dunia dengan panorama matahari terbenam.</p>
-                            <div class="bg-sky-50/80 border border-sky-100 rounded-xl p-2.5 text-xs text-sky-800">
-                                <i class="fa-solid fa-umbrella-beach mr-1"></i> <strong>Etika Pesisir:</strong> Wajib berpakaian sopan & mengikuti batas zona mandi <em>Panglima Laot</em>.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Besar</span>
-                        <button onclick="selectDestination('7. Pantai Lhok Nga & Lampuuk (Aceh Besar)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 8. Rumah Cut Nyak Dhien -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://indonesiakaya.com/wp-content/uploads/2020/10/Rumah_ini_menjadi_saksi_sejarah_perjuangan_Cut_Nyak_Dhien_dan_Teuku_Umar_melawan_Hindia_Belanda.jpg" alt="Cut Nyak Dhien" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Cagar Budaya</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">8. Rumah Cut Nyak Dhien</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Situs sejarah Rumoh Aceh pahlawan nasional di Lampisang yang sarat filosofi arsitektur.</p>
-                            <div class="bg-emerald-50/80 border border-emerald-100 rounded-xl p-2.5 text-xs text-emerald-800">
-                                <i class="fa-solid fa-book-open mr-1"></i> <strong>Sejarah:</strong> Edukasi semangat perjuangan ulama dan umara Aceh.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Besar</span>
-                        <button onclick="selectDestination('8. Rumah Cut Nyak Dhien (Aceh Besar)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 9. Gua Loyang Koro -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://asset.tribunnews.com/HjIG6i03tz6Okc8soAOKkg3lB8o=/1200x675/filters:upscale():quality(30):format(webp):focal(0.5x0.5:0.5x0.5)/aceh/foto/bank/originals/Gua-Loyang-Koro-Aceh-Tengah-01.jpg" alt="Loyang Koro" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Sejarah Purba</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">9. Gua Loyang Koro</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Gua bersejarah di tepi Danau Lut Tawar yang menjadi jalur perlintasan kerajaan Gayo masa lalu.</p>
-                            <div class="bg-amber-50/80 border border-amber-100 rounded-xl p-2.5 text-xs text-amber-900">
-                                <i class="fa-solid fa-landmark mr-1"></i> <strong>Tradisi Tutur:</strong> Dipandu pemandu adat Gayo yang menjaga kelestarian situs purbakala.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Tengah</span>
-                        <button onclick="selectDestination('9. Gua Loyang Koro (Aceh Tengah)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 10. Puncak Geurutee -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://img.cnt.traveloka.com/tvlk/blog/2025/05/shutterstock_2533816127.jpg?tr=q-70,c-at_max,w-1000,h-600" alt="Geurutee" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Panorama</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">10. Puncak Geurutee</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Titik peristirahatan megah dengan pemandangan gugusan pulau kecil di Samudera Hindia.</p>
-                            <div class="bg-emerald-50/80 border border-emerald-100 rounded-xl p-2.5 text-xs text-emerald-800">
-                                <i class="fa-solid fa-mug-hot mr-1"></i> <strong>Ekonomi Warga:</strong> Terintegrasi langsung dengan warung kopi khop & UMKM pesisir barat.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Jaya</span>
-                        <button onclick="selectDestination('10. Puncak Geurutee (Aceh Jaya)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 11. Air Terjun Peucarak -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRFDtH7nNepVkJyw79ZhTyhTh4j854mhVvji_09BY5_O0u51O6MBbqW9qw&s=10" alt="Peucarak" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Hidden Paradise</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">11. Air Terjun Peucarak</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Destinasi wisata air terjun tersembunyi dengan suasana sejuk alami di kawasan perbukitan.</p>
-                            <div class="bg-amber-50/80 border border-amber-100 rounded-xl p-2.5 text-xs text-amber-900">
-                                <i class="fa-solid fa-leaf mr-1"></i> <strong>Agrowisata:</strong> Jalur trekking melewati area persawahan binaan <em>Keujruen Blang</em>.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Selatan</span>
-                        <button onclick="selectDestination('11. Air Terjun Peucarak (Aceh Selatan)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-
-                <!-- 12. Benteng Indra Patra -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition duration-300 flex flex-col justify-between">
-                    <div>
-                        <div class="relative h-52 overflow-hidden">
-                            <img src="https://www.budayaaceh.com/assets/images/frontend/cagar/gallery/68c77caa62c121757904042.jpg" alt="Indra Patra" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                            <span class="absolute top-3 right-3 bg-white/90 backdrop-blur text-emerald-700 text-xs px-3 py-1 rounded-full font-bold shadow">Situs Purbakala</span>
-                        </div>
-                        <div class="p-6 pb-3">
-                            <h3 class="text-xl font-bold text-slate-900 mb-2">12. Benteng Indra Patra</h3>
-                            <p class="text-slate-600 text-sm mb-3 leading-relaxed">Benteng pertahanan historis peninggalan Kerajaan Lamuri menghadap langsung Selat Malaka.</p>
-                            <div class="bg-emerald-50/80 border border-emerald-100 rounded-xl p-2.5 text-xs text-emerald-800">
-                                <i class="fa-solid fa-fort-awesome mr-1"></i> <strong>Sejarah Maritim:</strong> Saksi akulturasi budaya maritim kuno hingga Kesultanan Aceh.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="px-6 pb-6 pt-3 flex items-center justify-between border-t border-slate-100">
-                        <span class="text-emerald-600 font-bold text-sm"><i class="fa-solid fa-location-dot mr-1"></i> Aceh Besar</span>
-                        <button onclick="selectDestination('12. Benteng Indra Patra (Aceh Besar)')" class="text-xs bg-emerald-600 text-white px-3.5 py-2 rounded-lg hover:bg-emerald-700 font-bold transition">Pesan Tur</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Bagian Adat, Budaya & Etika Berkunjung (Integrasi Lembaga Adat Aceh) -->
-    <section id="adat" class="py-20 bg-emerald-950 text-white no-print">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center max-w-3xl mx-auto mb-14">
-                <span class="inline-block px-3.5 py-1 rounded-full text-xs font-bold bg-emerald-800/80 text-emerald-300 border border-emerald-700 mb-3">
-                    Kearifan Lokal & Tata Krama Wisata
-                </span>
-                <h2 class="text-3xl sm:text-4xl font-extrabold">Etika & Adat Berkunjung di Aceh</h2>
-                <p class="mt-3 text-emerald-200/80 text-sm sm:text-base">
-                    AcehSmartTourism mengintegrasikan jadwal dan panduan perjalanan dengan tiga pilar lembaga adat masyarakat Aceh agar wisata tetap selaras dengan budaya dan kelestarian alam.
-                </p>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-                <!-- Pilar 1: Panglima Laot -->
-                <div class="bg-emerald-900/50 border border-emerald-700/60 p-7 rounded-3xl">
-                    <div class="w-12 h-12 rounded-2xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300 text-xl mb-5">
-                        <i class="fa-solid fa-anchor"></i>
-                    </div>
-                    <h3 class="text-xl font-bold text-white mb-2">Hukum Adat Laot (Panglima Laot)</h3>
-                    <p class="text-emerald-100/80 text-sm leading-relaxed mb-4">
-                        Untuk paket wisata bahari (Pulau Weh, Kepulauan Banyak, Lampuuk), sistem otomatis menyesuaikan jadwal dengan <strong>Hari Pantang Melaut</strong> (seperti hari Jumat hingga usai Salat Jumat, Hari Raya Idul Fitri/Adha, dan Kenduri Laot).
-                    </p>
-                    <ul class="text-xs text-emerald-300 space-y-1.5 border-t border-emerald-800 pt-3">
-                        <li><i class="fa-solid fa-check mr-1.5"></i> Dilarang merusak terumbu karang & biota laut</li>
-                        <li><i class="fa-solid fa-check mr-1.5"></i> Penyeberangan perahu wajib izin Lhok setempat</li>
-                    </ul>
-                </div>
-
-                <!-- Pilar 2: Keujruen Blang -->
-                <div class="bg-emerald-900/50 border border-emerald-700/60 p-7 rounded-3xl">
-                    <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300 text-xl mb-5">
-                        <i class="fa-solid fa-wheat-awn"></i>
-                    </div>
-                    <h3 class="text-xl font-bold text-white mb-2">Adat Persawahan (Keujruen Blang)</h3>
-                    <p class="text-emerald-100/80 text-sm leading-relaxed mb-4">
-                        Pada jalur ekoturisme dataran tinggi dan air terjun (Takengon, Blang Kolak, Peucarak), wisatawan diajak menghormati tata kelola irigasi tradisional dan musim tanam padi bersama <strong>Keujruen Blang</strong>.
-                    </p>
-                    <ul class="text-xs text-emerald-300 space-y-1.5 border-t border-emerald-800 pt-3">
-                        <li><i class="fa-solid fa-check mr-1.5"></i> Tidak membuang sampah ke saluran irigasi (lueng)</li>
-                        <li><i class="fa-solid fa-check mr-1.5"></i> Mengikuti jalur trekking tanpa menginjak tanaman warga</li>
-                    </ul>
-                </div>
-
-                <!-- Pilar 3: Dayah & Syariat -->
-                <div class="bg-emerald-900/50 border border-emerald-700/60 p-7 rounded-3xl">
-                    <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 text-xl mb-5">
-                        <i class="fa-solid fa-mosque"></i>
-                    </div>
-                    <h3 class="text-xl font-bold text-white mb-2">Etika Busana & Waktu Ibadah (Dayah)</h3>
-                    <p class="text-emerald-100/80 text-sm leading-relaxed mb-4">
-                        Bekerja sama dengan jaringan <strong>Dayah</strong> dan tokoh agama gampong, seluruh paket wisata menjunjung tinggi norma kesopanan dan menghentikan sementara aktivitas wisata saat waktu salat tiba.
-                    </p>
-                    <ul class="text-xs text-emerald-300 space-y-1.5 border-t border-emerald-800 pt-3">
-                        <li><i class="fa-solid fa-check mr-1.5"></i> Berpakaian sopan & menutup aurat di area publik</li>
-                        <li><i class="fa-solid fa-check mr-1.5"></i> Jeda kegiatan wisata setiap waktu azan & Jumat siang</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Booking Section with Ticket Output -->
-    <section id="booking" class="py-20 bg-white">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center mb-12 no-print">
-                <h2 class="text-3xl font-extrabold text-slate-900">Pemesanan Satu Pintu (Integrated Smart Booking)</h2>
-                <p class="mt-2 text-slate-600">Reservasi desa wisata, homestay warga, dan paket tur edukasi yang terhubung langsung ke sistem admin.</p>
-            </div>
-            
-            <form id="bookingForm" onsubmit="handleBooking(event)" class="light-card p-8 rounded-3xl space-y-6 shadow-xl border border-emerald-100 no-print">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div>
-                        <label class="block text-sm font-bold text-slate-700 mb-2">Nama Lengkap</label>
-                        <input type="text" id="nama" required placeholder="Masukkan nama Anda" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20">
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Cari Nama Destinasi</label>
+                        <input type="text" id="filterSearch" oninput="filterDestinations()" placeholder="Contoh: Sabang, Leuser, Masjid..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-600">
                     </div>
                     <div>
-                        <label class="block text-sm font-bold text-slate-700 mb-2">Nomor WhatsApp</label>
-                        <input type="tel" id="whatsapp" required placeholder="08xxxxxxxxxx" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20">
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                    <div>
-                        <label class="block text-sm font-bold text-slate-700 mb-2">Pilih Destinasi / Paket</label>
-                        <select id="destinasiPilihan" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20">
-                            <option>1. Masjid Raya Baiturrahman (Banda Aceh)</option>
-                            <option>2. Pantai Iboih & Pulau Weh (Sabang)</option>
-                            <option>3. Danau Lut Tawar & Takengon (Aceh Tengah)</option>
-                            <option>4. Taman Nasional Gunung Leuser (Aceh Tenggara)</option>
-                            <option>5. Kepulauan Banyak (Aceh Singkil)</option>
-                            <option>6. Air Terjun Blang Kolak (Aceh Tengah)</option>
-                            <option>7. Pantai Lhok Nga & Lampuuk (Aceh Besar)</option>
-                            <option>8. Rumah Cut Nyak Dhien (Aceh Besar)</option>
-                            <option>9. Gua Loyang Koro (Aceh Tengah)</option>
-                            <option>10. Puncak Geurutee (Aceh Jaya)</option>
-                            <option>11. Air Terjun Peucarak (Aceh Selatan)</option>
-                            <option>12. Benteng Indra Patra (Aceh Besar)</option>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Kabupaten / Kota</label>
+                        <select id="filterKabupaten" onchange="filterDestinations()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-600">
+                            <option value="all">Semua Kabupaten/Kota</option>
+                            <option value="Banda Aceh">Kota Banda Aceh</option>
+                            <option value="Sabang">Kota Sabang</option>
+                            <option value="Aceh Besar">Kab. Aceh Besar</option>
+                            <option value="Aceh Tengah">Kab. Aceh Tengah</option>
+                            <option value="Aceh Tenggara">Kab. Aceh Tenggara</option>
+                            <option value="Aceh Singkil">Kab. Aceh Singkil</option>
+                            <option value="Aceh Jaya">Kab. Aceh Jaya</option>
+                            <option value="Aceh Selatan">Kab. Aceh Selatan</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-bold text-slate-700 mb-2">Tanggal Kunjungan</label>
-                        <input type="date" id="tanggal" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20">
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Kategori Wisata</label>
+                        <select id="filterKategori" onchange="filterDestinations()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-600">
+                            <option value="all">Semua Kategori</option>
+                            <option value="Religi & Sejarah">Religi & Sejarah</option>
+                            <option value="Bahari">Bahari & Pantai</option>
+                            <option value="Ekoturisme">Ekoturisme & Dataran Tinggi</option>
+                            <option value="Cagar Budaya">Cagar Budaya & Purba</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Jenis Pengalaman</label>
+                        <select id="filterPengalaman" onchange="filterDestinations()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-600">
+                            <option value="all">Semua Pengalaman</option>
+                            <option value="Edukasi Adat & Sejarah">Edukasi Adat & Sejarah</option>
+                            <option value="Snorkeling & Santai">Snorkeling & Santai</option>
+                            <option value="Trekking & Agrowisata">Trekking & Agrowisata</option>
+                            <option value="Keluarga & Fotografi">Keluarga & Fotografi</option>
+                        </select>
                     </div>
                 </div>
-                <div>
-                    <label class="block text-sm font-bold text-slate-700 mb-2">Jumlah Peserta (Orang)</label>
-                    <input type="number" id="jumlahPeserta" min="1" max="50" value="2" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20">
-                </div>
-                <div class="flex items-start gap-2.5 text-xs text-slate-600 bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-100">
-                    <input type="checkbox" required class="mt-0.5 accent-emerald-600">
-                    <span>Saya menyetujui mematuhi etika berpakaian sopan, jeda waktu ibadah, serta aturan adat lokal (Panglima Laot / Keujruen Blang) di lokasi wisata.</span>
-                </div>
-                <button type="submit" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold py-4 rounded-xl shadow-lg transition">
-                    Konfirmasi & Kirim ke Sistem Admin
-                </button>
-            </form>
+                <div id="recBanner" class="hidden mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium"></div>
+            </div>
 
-            <!-- Kartu Tiket E-Voucher Digital -->
-            <div id="ticketCard" class="hidden mt-8 bg-emerald-50 border-2 border-emerald-500 p-8 rounded-3xl shadow-xl relative">
-                <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
-                    <h3 class="text-2xl font-extrabold text-slate-900"><i class="fa-solid fa-ticket text-emerald-600 mr-2"></i> E-Voucher AcehSmartTourism</h3>
-                    <span class="bg-emerald-600 text-white font-bold text-xs px-3 py-1 rounded-full uppercase shadow">
-                        Tercatat di Sistem Admin
-                    </span>
+            <!-- Grid Kartu Destinasi (Dirender Dinamis oleh JS dengan Detail & Fasilitas Lengkap - Fitur 1 & 5) -->
+            <div id="destinationGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+
+            <!-- Peta Interaktif 12 Destinasi Aceh (Fitur 2) -->
+            <div class="mt-16 light-card p-6 sm:p-8 rounded-3xl border border-emerald-200">
+                <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
+                    <div>
+                        <span class="text-emerald-700 font-bold text-xs uppercase bg-emerald-100 px-3 py-1 rounded-full">Navigasi Geografis</span>
+                        <h3 class="text-2xl font-extrabold text-slate-900 mt-2">Peta Interaktif 12 Destinasi & Petunjuk Arah</h3>
+                        <p class="text-xs sm:text-sm text-slate-600">Klik pin lokasi pada peta untuk melihat detail singkat, fasilitas ibadah/halal terdekat, dan buka rute Google Maps.</p>
+                    </div>
+                    <button onclick="focusAllMarkers()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0">
+                        <i class="fa-solid fa-expand mr-1.5 text-emerald-400"></i> Tampilkan Semua Wilayah Aceh
+                    </button>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-slate-700 border-t border-emerald-200 pt-4">
-                    <div>
-                        <p class="text-slate-500 text-xs font-semibold">Nama Pemesan:</p>
-                        <p id="resNama" class="font-extrabold text-slate-900 text-base"></p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500 text-xs font-semibold">Nomor WhatsApp:</p>
-                        <p id="resWa" class="font-extrabold text-slate-900 text-base"></p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500 text-xs font-semibold">Destinasi Terpilih:</p>
-                        <p id="resDestinasi" class="font-extrabold text-emerald-700 text-base"></p>
-                    </div>
-                    <div>
-                        <p class="text-slate-500 text-xs font-semibold">Tanggal & Peserta:</p>
-                        <p id="resTanggal" class="font-extrabold text-slate-900 text-base"></p>
-                    </div>
-                </div>
-                <div class="mt-6 pt-4 border-t border-emerald-200 flex flex-wrap justify-between items-center gap-3 text-xs text-emerald-800">
-                    <span>ID Transaksi: <strong id="resId" class="text-sm"></strong></span>
-                    <div class="flex gap-2 no-print">
-                        <button onclick="toggleAdminModal()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl shadow">
-                            <i class="fa-solid fa-eye mr-1"></i> Cek di Panel Admin
-                        </button>
-                        <button onclick="window.print()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl shadow">
-                            <i class="fa-solid fa-print mr-1"></i> Cetak / Simpan PDF
-                        </button>
-                    </div>
-                </div>
+                <div id="map"></div>
             </div>
         </div>
     </section>
 
-    <!-- Suvenir & Kuliner E-Commerce Section -->
-    <section id="suvenir" class="py-20 bg-slate-100/60 border-t border-slate-200 no-print">
+    <!-- ITINERARY WISATA 1, 2, 3 HARI (Fitur 4) -->
+    <section id="itinerary" class="py-16 bg-white border-t border-slate-200 no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="text-center max-w-3xl mx-auto mb-16">
-                <span class="text-emerald-700 font-bold text-xs tracking-wider uppercase bg-emerald-100 px-3 py-1 rounded-full border border-emerald-200">E-Commerce Lokal</span>
-                <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-4">Suvenir & Kuliner Khas Aceh</h2>
-                <p class="mt-4 text-slate-600">Hubungan langsung wisatawan dengan pengrajin suvenir dan produsen kuliner lokal berkualitas ekspor.</p>
+            <div class="text-center max-w-3xl mx-auto mb-10">
+                <span class="text-emerald-700 font-bold text-xs uppercase bg-emerald-100 px-3 py-1 rounded-full">Perencanaan Terstruktur</span>
+                <h2 class="text-3xl font-extrabold text-slate-900 mt-3">Contoh Itinerary Wisata Halal Aceh</h2>
+                <p class="mt-2 text-slate-600 text-sm">Rencana perjalanan siap pakai yang sudah memperhitungkan jeda salat, kuliner halal terverifikasi, dan aturan adat setempat.</p>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <!-- Produk 1 -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition">
-                    <div class="h-48 overflow-hidden relative">
-                        <img src="https://images.tokopedia.net/img/cache/700/VqbcmM/2023/3/18/1fd3a8bb-e0d0-42f9-bc71-b466753bc7f8.jpg.webp" alt="Kopi Gayo" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                        <span class="absolute top-2 right-2 bg-emerald-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg shadow">Terlaris</span>
-                    </div>
-                    <div class="p-5">
-                        <h3 class="font-bold text-slate-900 text-base mb-1">Kopi Arabika Gayo Premium</h3>
-                        <p class="text-xs text-slate-500 mb-3">Biji kopi pilihan dataran tinggi Gayo sangrai khas.</p>
-                        <div class="flex items-center justify-between">
-                            <span class="text-emerald-600 font-extrabold text-sm">Rp 85.000</span>
-                            <button onclick="addToCart('Kopi Arabika Gayo Premium', 85000)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl shadow transition">
-                                <i class="fa-solid fa-cart-plus mr-1"></i> Beli
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <!-- Produk 2 -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition">
-                    <div class="h-48 overflow-hidden relative">
-                        <img src="https://cdn.ajnn.net/files/images/archives/20221123-unnamed-51.jpg" alt="Minyak Nilam" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                        <span class="absolute top-2 right-2 bg-emerald-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg shadow">High Value</span>
-                    </div>
-                    <div class="p-5">
-                        <h3 class="font-bold text-slate-900 text-base mb-1">Parfum Minyak Nilam Aceh</h3>
-                        <p class="text-xs text-slate-500 mb-3">Ekstrak patchouli oil murni kualitas ekspor dunia.</p>
-                        <div class="flex items-center justify-between">
-                            <span class="text-emerald-600 font-extrabold text-sm">Rp 150.000</span>
-                            <button onclick="addToCart('Parfum Minyak Nilam Aceh', 150000)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl shadow transition">
-                                <i class="fa-solid fa-cart-plus mr-1"></i> Beli
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <!-- Produk 3 -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition">
-                    <div class="h-48 overflow-hidden relative">
-                        <img src="https://cnc-magazine.oramiland.com/parenting/images/Kain_Khas_Aceh_dan_Motifnya.width-800.format-webp.webp" alt="Kain Tenun" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                        <span class="absolute top-2 right-2 bg-emerald-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg shadow">Handmade</span>
-                    </div>
-                    <div class="p-5">
-                        <h3 class="font-bold text-slate-900 text-base mb-1">Kain Tenun Motif Pinto Aceh</h3>
-                        <p class="text-xs text-slate-500 mb-3">Tenun tradisional bermotif khas budaya Aceh.</p>
-                        <div class="flex items-center justify-between">
-                            <span class="text-emerald-600 font-extrabold text-sm">Rp 200.000</span>
-                            <button onclick="addToCart('Kain Tenun Motif Pinto Aceh', 200000)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl shadow transition">
-                                <i class="fa-solid fa-cart-plus mr-1"></i> Beli
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <!-- Produk 4 -->
-                <div class="light-card rounded-2xl overflow-hidden group hover:shadow-xl transition">
-                    <div class="h-48 overflow-hidden relative">
-                        <img src="https://www.acehtrend.com/files/images/o_1al930s7lfbj12lg1qe51kc019opa.jpg" alt="Keumamah" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
-                        <span class="absolute top-2 right-2 bg-emerald-600 text-white font-bold text-xs px-2.5 py-1 rounded-lg shadow">Vacum Pack</span>
-                    </div>
-                    <div class="p-5">
-                        <h3 class="font-bold text-slate-900 text-base mb-1">Ikan Kayu Keumamah Vakum</h3>
-                        <p class="text-xs text-slate-500 mb-3">Kuliner tradisional olahan ikan higienis zero-waste.</p>
-                        <div class="flex items-center justify-between">
-                            <span class="text-emerald-600 font-extrabold text-sm">Rp 65.000</span>
-                            <button onclick="addToCart('Ikan Kayu Keumamah Vakum', 65000)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl shadow transition">
-                                <i class="fa-solid fa-cart-plus mr-1"></i> Beli
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            <!-- Tab Durasi -->
+            <div class="flex justify-center gap-3 mb-8">
+                <button onclick="switchItinerary(1)" id="tabItin1" class="itin-tab bg-emerald-600 text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl shadow transition">Paket 1 Hari (Banda Aceh & Aceh Besar)</button>
+                <button onclick="switchItinerary(2)" id="tabItin2" class="itin-tab bg-slate-100 text-slate-700 hover:bg-emerald-50 font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition">Paket 2 Hari (Banda Aceh – Pulau Weh)</button>
+                <button onclick="switchItinerary(3)" id="tabItin3" class="itin-tab bg-slate-100 text-slate-700 hover:bg-emerald-50 font-bold text-xs sm:text-sm px-5 py-2.5 rounded-xl transition">Paket 3 Hari (Eksplorasi Dataran Tinggi Gayo)</button>
             </div>
 
-            <!-- Keranjang Belanja Interaktif -->
-            <div id="keranjang" class="mt-16 max-w-3xl mx-auto light-card p-8 rounded-3xl border border-emerald-200 shadow-xl">
-                <h3 class="text-2xl font-extrabold text-slate-900 mb-4 flex items-center">
-                    <i class="fa-solid fa-basket-shopping text-emerald-600 mr-3"></i> Keranjang Belanja Suvenir Anda
-                </h3>
-                <div id="cartItems" class="divide-y divide-slate-200 mb-6 text-sm text-slate-700">
-                    <p class="text-slate-400 py-4 text-center">Keranjang Anda masih kosong. Silakan pilih produk di atas.</p>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                    <input type="text" id="buyerName" placeholder="Nama Pemesan Suvenir" class="bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-emerald-600">
-                    <input type="tel" id="buyerWa" placeholder="Nomor WhatsApp Pemesan" class="bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-emerald-600">
-                </div>
-                <div class="border-t border-slate-200 pt-4 flex justify-between items-center font-bold text-lg text-slate-900">
-                    <span>Total Pembayaran:</span>
-                    <span id="cartTotal" class="text-emerald-600">Rp 0</span>
-                </div>
-                <button onclick="checkoutCart()" class="mt-6 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-xl shadow transition">
-                    Checkout & Kirim Pesanan ke Admin
-                </button>
-            </div>
+            <div id="itineraryContent" class="light-card p-6 sm:p-8 rounded-3xl border border-emerald-200 max-w-4xl mx-auto"></div>
         </div>
     </section>
 
-    <!-- Bagian Tentang Mitra & Kontak Admin -->
-    <section id="mitra" class="py-20 bg-white border-t border-slate-200 no-print">
+    <!-- D. PENGEMBANGAN NILAI ISLAM & KEARIFAN LOKAL (Fitur 19, 20, 21, 22, 23, 24) -->
+    <section id="adat" class="py-20 bg-emerald-950 text-white no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
-                <!-- Kolom Kiri: Mitra Ekosistem -->
-                <div>
-                    <span class="text-emerald-700 font-bold text-xs uppercase bg-emerald-100 px-3 py-1 rounded-full">Ekosistem Kolaborasi</span>
-                    <h2 class="text-3xl font-extrabold text-slate-900 mt-3 mb-4">Mitra Lembaga Adat & UMKM Aceh</h2>
-                    <p class="text-slate-600 text-sm leading-relaxed mb-6">
-                        AcehSmartTourism dibangun sebagai jembatan digital antara wisatawan, pengelola desa wisata, pelaku UMKM lokal, dan lembaga adat di seluruh kabupaten/kota di Provinsi Aceh.
-                    </p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-anchor text-emerald-600 text-lg mt-1"></i>
-                            <div>
-                                <h4 class="font-bold text-slate-900 text-sm">Panglima Laot Aceh</h4>
-                                <p class="text-xs text-slate-500 mt-0.5">Mitra pengawas wisata bahari & konservasi pesisir.</p>
-                            </div>
-                        </div>
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-wheat-awn text-emerald-600 text-lg mt-1"></i>
-                            <div>
-                                <h4 class="font-bold text-slate-900 text-sm">Keujruen Blang</h4>
-                                <p class="text-xs text-slate-500 mt-0.5">Mitra ekoturisme persawahan & tata kelola air.</p>
-                            </div>
-                        </div>
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-mosque text-emerald-600 text-lg mt-1"></i>
-                            <div>
-                                <h4 class="font-bold text-slate-900 text-sm">Jaringan Dayah & Gampong</h4>
-                                <p class="text-xs text-slate-500 mt-0.5">Mitra wisata religi, sejarah & homestay syariah.</p>
-                            </div>
-                        </div>
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                            <i class="fa-solid fa-store text-emerald-600 text-lg mt-1"></i>
-                            <div>
-                                <h4 class="font-bold text-slate-900 text-sm">Koperasi Pengrajin & Kopi Gayo</h4>
-                                <p class="text-xs text-slate-500 mt-0.5">Mitra penyedia suvenir tenun, nilam & kopi asli.</p>
-                            </div>
-                        </div>
+            <div class="text-center max-w-3xl mx-auto mb-12">
+                <span class="inline-block px-3.5 py-1 rounded-full text-xs font-bold bg-emerald-800/80 text-emerald-300 border border-emerald-700 mb-3">
+                    Keunggulan Utama AcehSmartTourism
+                </span>
+                <h2 class="text-3xl sm:text-4xl font-extrabold">Nilai Islam & Kearifan Lokal Aceh</h2>
+                <p class="mt-3 text-emerald-200/80 text-sm sm:text-base">
+                    Panduan lengkap jadwal salat, lokasi musala/masjid, kuliner halal terverifikasi, kalender adat, serta edukasi sejarah Tanah Rencong.
+                </p>
+            </div>
+
+            <!-- Baris 1: Jadwal Ibadah Real-time (Fitur 20) & Kalender Adat Lokal (Fitur 23) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
+                <!-- Jadwal Ibadah -->
+                <div class="bg-emerald-900/60 border border-emerald-700/70 p-7 rounded-3xl">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+                        <h3 class="text-xl font-bold flex items-center">
+                            <i class="fa-solid fa-clock text-emerald-400 mr-2.5"></i> Jadwal Salat Hari Ini
+                        </h3>
+                        <select id="prayerCity" onchange="updatePrayerTimes()" class="bg-emerald-950 border border-emerald-700 text-emerald-200 text-xs rounded-xl px-3 py-1.5 font-bold">
+                            <option value="banda">Kota Banda Aceh & Aceh Besar</option>
+                            <option value="sabang">Kota Sabang (Pulau Weh)</option>
+                            <option value="takengon">Takengon (Aceh Tengah)</option>
+                            <option value="singkil">Aceh Singkil & Selatan</option>
+                        </select>
+                    </div>
+                    <p class="text-xs text-emerald-200/80 mb-4">Seluruh aktivitas tur menjeda perjalanan 15 menit sebelum azan berkumandang agar wisatawan nyaman beribadah.</p>
+                    <div id="prayerGrid" class="grid grid-cols-5 gap-2 text-center"></div>
+                    <div class="mt-4 pt-3 border-t border-emerald-800 text-xs text-emerald-300 flex items-center justify-between">
+                        <span><i class="fa-solid fa-mosque mr-1"></i> Zona Waktu: WIB (UTC+7)</span>
+                        <span id="fridayAlert" class="font-bold text-amber-300"></span>
                     </div>
                 </div>
 
-                <!-- Kolom Kanan: Kontak Admin & Pusat Bantuan -->
-                <div class="light-card p-8 rounded-3xl border border-emerald-200">
-                    <span class="text-emerald-700 font-bold text-xs uppercase bg-emerald-100 px-3 py-1 rounded-full">Layanan Pelanggan</span>
-                    <h3 class="text-2xl font-extrabold text-slate-900 mt-3 mb-2">Kontak Admin & Pusat Informasi</h3>
-                    <p class="text-slate-600 text-sm mb-6">
-                        Butuh bantuan penjadwalan rombongan, konfirmasi e-ticket, atau pendaftaran mitra desa wisata? Hubungi tim admin kami:
-                    </p>
-                    <div class="space-y-4 text-sm text-slate-700 mb-6">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                                <i class="fa-solid fa-location-dot"></i>
-                            </div>
-                            <div>
-                                <p class="font-bold text-slate-900">Kantor Operasional</p>
-                                <p class="text-xs text-slate-500">Jl. Teuku Nyak Arief, Kopelma Darussalam, Banda Aceh 23111</p>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                                <i class="fa-brands fa-whatsapp"></i>
-                            </div>
-                            <div>
-                                <p class="font-bold text-slate-900">Admin Reservasi & Mitra</p>
-                                <p class="text-xs text-slate-500">+62 821-1545-9413 (Aktif 08.00 – 21.00 WIB)</p>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                                <i class="fa-solid fa-envelope"></i>
-                            </div>
-                            <div>
-                                <p class="font-bold text-slate-900">Email Resmi</p>
-                                <p class="text-xs text-slate-500">faizaaddaraini30@gmail.com</p>
-                            </div>
-                        </div>
-                    </div>
-                    <a href="https://wa.me/6282115459413?text=Halo%20Admin%20AcehSmartTourism,%20saya%20ingin%20bertanya%20seputar%20paket%20wisata." target="_blank" class="w-full inline-flex items-center justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-6 rounded-xl shadow transition">
-                        <i class="fa-brands fa-whatsapp text-lg mr-2"></i> Hubungi Admin via WhatsApp
-                    </a>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer Lengkap -->
-    <footer class="bg-slate-900 text-slate-300 pt-16 pb-10 no-print">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-slate-800">
-                <div class="md:col-span-2">
-                    <div class="flex items-center space-x-3 mb-4">
-                        <div class="w-10 h-10 rounded-xl bg-emerald-600 flex items-center justify-center">
-                            <i class="fa-solid fa-compass text-white text-lg"></i>
-                        </div>
-                        <span class="text-xl font-extrabold text-white">AcehSmartTourism</span>
-                    </div>
-                    <p class="text-sm text-slate-400 max-w-md leading-relaxed">
-                        Platform digital pariwisata, kebudayaan, dan ekoturisme Aceh yang menghubungkan wisatawan dengan destinasi unggulan, lembaga adat lokal (Panglima Laot, Keujruen Blang, Dayah), serta UMKM suvenir daerah.
-                    </p>
-                </div>
-                <div>
-                    <h4 class="text-white font-bold text-sm uppercase tracking-wider mb-4">Navigasi Cepat</h4>
-                    <ul class="space-y-2.5 text-sm text-slate-400">
-                        <li><a href="#destinasi" class="hover:text-emerald-400 transition">12 Destinasi Wisata</a></li>
-                        <li><a href="#adat" class="hover:text-emerald-400 transition">Etika & Adat Berkunjung</a></li>
-                        <li><a href="#booking" class="hover:text-emerald-400 transition">Pemesanan Satu Pintu</a></li>
-                        <li><a href="#suvenir" class="hover:text-emerald-400 transition">Suvenir & Kuliner Lokal</a></li>
-                    </ul>
-                </div>
-                <div>
-                    <h4 class="text-white font-bold text-sm uppercase tracking-wider mb-4">Sistem & Layanan</h4>
-                    <ul class="space-y-2.5 text-sm text-slate-400">
-                        <li><button onclick="toggleAdminModal()" class="hover:text-emerald-400 transition">Dashboard Admin Pesanan</button></li>
-                        <li><a href="#mitra" class="hover:text-emerald-400 transition">Kemitraan Desa Wisata</a></li>
-                        <li><a href="#mitra" class="hover:text-emerald-400 transition">Pusat Bantuan Wisatawan</a></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="pt-8 flex flex-col sm:flex-row justify-between items-center text-xs text-slate-500 gap-4">
-                <p>&copy; 2026 AcehSmartTourism — Sektor Pariwisata, Kebudayaan & Ekoturisme. All Rights Reserved.</p>
-                <p>Banda Aceh, Provinsi Aceh, Indonesia</p>
-            </div>
-        </div>
-    </footer>
-
-    <!-- MODAL PANEL ADMIN (Pesanan Masuk Real-Time) -->
-    <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[85vh] overflow-hidden shadow-2xl flex flex-col">
-            <div class="p-6 bg-slate-900 text-white flex justify-between items-center">
-                <div>
-                    <h3 class="text-xl font-extrabold flex items-center">
-                        <i class="fa-solid fa-user-shield text-emerald-400 mr-2.5"></i> Dashboard Admin — Pesanan Masuk
+                <!-- Kalender Adat Lokal (Fitur 23) -->
+                <div class="bg-emerald-900/60 border border-emerald-700/70 p-7 rounded-3xl">
+                    <h3 class="text-xl font-bold flex items-center mb-2">
+                        <i class="fa-solid fa-calendar-days text-amber-400 mr-2.5"></i> Kalender Adat & Hari Pantang Melaut
                     </h3>
-                    <p class="text-xs text-slate-400 mt-0.5">Daftar reservasi tur wisata dan pesanan suvenir yang masuk dari pengguna.</p>
-                </div>
-                <button onclick="toggleAdminModal()" class="text-slate-400 hover:text-white text-xl px-2">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="p-6 overflow-y-auto space-y-6 flex-1">
-                <!-- Tabel Reservasi Tur Masuk -->
-                <div>
-                    <div class="flex justify-between items-center mb-3">
-                        <h4 class="font-extrabold text-slate-900 text-base"><i class="fa-solid fa-ticket text-emerald-600 mr-2"></i>Reservasi Paket Wisata</h4>
-                        <span id="totalTourOrders" class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">0 Pesanan</span>
-                    </div>
-                    <div id="adminTourList" class="space-y-3">
-                        <p class="text-sm text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-slate-200">Belum ada reservasi tur yang masuk.</p>
-                    </div>
-                </div>
-
-                <!-- Tabel Pesanan Suvenir Masuk -->
-                <div class="border-t border-slate-200 pt-6">
-                    <div class="flex justify-between items-center mb-3">
-                        <h4 class="font-extrabold text-slate-900 text-base"><i class="fa-solid fa-bag-shopping text-emerald-600 mr-2"></i>Pesanan Suvenir & Kuliner</h4>
-                        <span id="totalShopOrders" class="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">0 Pesanan</span>
-                    </div>
-                    <div id="adminShopList" class="space-y-3">
-                        <p class="text-sm text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-slate-200">Belum ada pesanan suvenir yang masuk.</p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
-                <button onclick="clearAllOrders()" class="text-xs text-red-600 hover:text-red-800 font-bold">
-                    <i class="fa-solid fa-trash-can mr-1"></i> Reset Semua Data Pesanan
-                </button>
-                <button onclick="toggleAdminModal()" class="bg-slate-900 text-white text-xs font-bold px-5 py-2.5 rounded-xl">
-                    Tutup Panel
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- JavaScript Terpadu: Booking -> Admin, E-Commerce -> Admin, & Cetak Tiket -->
-    <script>
-        // Ambil data tersimpan dari localStorage agar persisten saat halaman direfresh
-        let tourOrders = JSON.parse(localStorage.getItem('ast_tour_orders')) || [];
-        let shopOrders = JSON.parse(localStorage.getItem('ast_shop_orders')) || [];
-        let cart = [];
-
-        // Jalankan saat halaman dimuat
-        document.addEventListener('DOMContentLoaded', () => {
-            renderAdminPanel();
-        });
-
-        // Pilih destinasi langsung dari tombol "Pesan Tur" di kartu
-        function selectDestination(destName) {
-            const selectEl = document.getElementById('destinasiPilihan');
-            for (let i = 0; i < selectEl.options.length; i++) {
-                if (selectEl.options[i].text === destName) {
-                    selectEl.selectedIndex = i;
-                    break;
-                }
-            }
-            document.getElementById('booking').scrollIntoView({ behavior: 'smooth' });
-        }
-
-        // Proses Form Pemesanan Tur -> Simpan ke Admin & Tampilkan E-Voucher
-        function handleBooking(event) {
-            event.preventDefault();
-            const nama = document.getElementById('nama').value;
-            const wa = document.getElementById('whatsapp').value;
-            const destinasi = document.getElementById('destinasiPilihan').value;
-            const tanggal = document.getElementById('tanggal').value;
-            const peserta = document.getElementById('jumlahPeserta').value;
-            const randomId = 'AST-' + Math.floor(100000 + Math.random() * 900000);
-
-            const newOrder = {
-                id: randomId,
-                nama: nama,
-                wa: wa,
-                destinasi: destinasi,
-                tanggal: tanggal,
-                peserta: peserta,
-                status: 'Menunggu Konfirmasi',
-                waktuPesan: new Date().toLocaleString('id-ID')
-            };
-
-            tourOrders.unshift(newOrder);
-            localStorage.setItem('ast_tour_orders', JSON.stringify(tourOrders));
-            renderAdminPanel();
-
-            // Tampilkan di E-Voucher
-            document.getElementById('resNama').innerText = nama;
-            document.getElementById('resWa').innerText = wa;
-            document.getElementById('resDestinasi').innerText = destinasi;
-            document.getElementById('resTanggal').innerText = tanggal + ' (' + peserta + ' Orang)';
-            document.getElementById('resId').innerText = randomId;
-
-            const ticketCard = document.getElementById('ticketCard');
-            ticketCard.classList.remove('hidden');
-            ticketCard.scrollIntoView({ behavior: 'smooth' });
-            document.getElementById('bookingForm').reset();
-        }
-
-        // Keranjang Belanja Suvenir
-        function addToCart(name, price) {
-            cart.push({ name, price });
-            updateCartUI();
-            document.getElementById('keranjang').scrollIntoView({ behavior: 'smooth' });
-        }
-
-        function updateCartUI() {
-            const cartCount = document.getElementById('cartCount');
-            const cartItems = document.getElementById('cartItems');
-            const cartTotal = document.getElementById('cartTotal');
-
-            cartCount.innerText = cart.length;
-
-            if (cart.length === 0) {
-                cartItems.innerHTML = '<p class="text-slate-400 py-4 text-center">Keranjang Anda masih kosong. Silakan pilih produk di atas.</p>';
-                cartTotal.innerText = 'Rp 0';
-                return;
-            }
-
-            let html = '';
-            let total = 0;
-            cart.forEach((item, index) => {
-                total += item.price;
-                html += `
-                    <div class="py-3 flex justify-between items-center">
-                        <div>
-                            <p class="font-bold text-slate-900">${item.name}</p>
-                            <p class="text-xs text-emerald-600 font-semibold">Rp ${item.price.toLocaleString('id-ID')}</p>
-                        </div>
-                        <button onclick="removeFromCart(${index})" class="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1">
-                            <i class="fa-solid fa-trash"></i> Hapus
-                        </button>
-                    </div>
-                `;
-            });
-
-            cartItems.innerHTML = html;
-            cartTotal.innerText = 'Rp ' + total.toLocaleString('id-ID');
-        }
-
-        function removeFromCart(index) {
-            cart.splice(index, 1);
-            updateCartUI();
-        }
-
-        // Checkout Suvenir -> Masuk ke Panel Admin
-        function checkoutCart() {
-            if (cart.length === 0) {
-                alert("Keranjang belanja Anda masih kosong!");
-                return;
-            }
-            const buyerName = document.getElementById('buyerName').value.trim();
-            const buyerWa = document.getElementById('buyerWa').value.trim();
-
-            if (!buyerName || !buyerWa) {
-                alert("Mohon isi Nama Pemesan dan Nomor WhatsApp sebelum checkout.");
-                return;
-            }
-
-            const total = cart.reduce((sum, item) => sum + item.price, 0);
-            const itemNames = cart.map(item => item.name).join(', ');
-            const orderId = 'ORD-' + Math.floor(100000 + Math.random() * 900000);
-
-            shopOrders.unshift({
-                id: orderId,
-                nama: buyerName,
-                wa: buyerWa,
-                items: itemNames,
-                total: total,
-                status: 'Diproses UMKM',
-                waktuPesan: new Date().toLocaleString('id-ID')
-            });
-
-            localStorage.setItem('ast_shop_orders', JSON.stringify(shopOrders));
-            renderAdminPanel();
-
-            cart = [];
-            document.getElementById('buyerName').value = '';
-            document.getElementById('buyerWa').value = '';
-            updateCartUI();
-
-            alert("Pesanan suvenir berhasil dikirim ke sistem Admin (ID: " + orderId + ")! Klik 'Panel Admin' di menu atas untuk melihat pesanan masuk.");
-        }
-
-        // Kontrol Modal Panel Admin
-        function toggleAdminModal() {
-            const modal = document.getElementById('adminModal');
-            modal.classList.toggle('hidden');
-            renderAdminPanel();
-        }
-
-        function confirmTourOrder(index) {
-            tourOrders[index].status = 'Terkonfirmasi Admin';
-            localStorage.setItem('ast_tour_orders', JSON.stringify(tourOrders));
-            renderAdminPanel();
-        }
-
-        function confirmShopOrder(index) {
-            shopOrders[index].status = 'Siap Dikirim';
-            localStorage.setItem('ast_shop_orders', JSON.stringify(shopOrders));
-            renderAdminPanel();
-        }
-
-        function clearAllOrders() {
-            if (confirm("Hapus semua riwayat pesanan simulasi di Panel Admin?")) {
-                tourOrders = [];
-                shopOrders = [];
-                localStorage.removeItem('ast_tour_orders');
-                localStorage.removeItem('ast_shop_orders');
-                renderAdminPanel();
-            }
-        }
-
-        function renderAdminPanel() {
-            const totalAll = tourOrders.length + shopOrders.length;
-            document.getElementById('adminBadge').innerText = totalAll;
-            document.getElementById('totalTourOrders').innerText = tourOrders.length + ' Pesanan';
-            document.getElementById('totalShopOrders').innerText = shopOrders.length + ' Pesanan';
-
-            // Render Pesanan Tur
-            const tourContainer = document.getElementById('adminTourList');
-            if (tourOrders.length === 0) {
-                tourContainer.innerHTML = '<p class="text-sm text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-slate-200">Belum ada reservasi tur yang masuk.</p>';
-            } else {
-                tourContainer.innerHTML = tourOrders.map((order, idx) => `
-                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-                        <div>
-                            <div class="flex items-center gap-2 mb-1">
-                                <span class="text-xs font-extrabold bg-slate-800 text-white px-2 py-0.5 rounded">${order.id}</span>
-                                <span class="text-xs font-bold ${order.status === 'Terkonfirmasi Admin' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'} px-2.5 py-0.5 rounded-full">${order.status}</span>
+                    <p class="text-xs text-emerald-200/80 mb-4">Acuan resmi lembaga adat <em>Panglima Laot</em> dan <em>Keujruen Blang</em> bagi wisatawan bahari & ekoturisme.</p>
+                    <div class="space-y-2.5 text-xs">
+                        <div class="p-3 rounded-xl bg-emerald-950/80 border border-emerald-800 flex justify-between items-center">
+                            <div>
+                                <p class="font-bold text-amber-300">Setiap Hari Jumat (00.00 – 14.00 WIB)</p>
+                                <p class="text-emerald-200/80">Pantang Melaut & Penyeberangan Pesisir (Hukum Adat Laot)</p>
                             </div>
-                            <p class="font-bold text-slate-900 text-sm">${order.destinasi}</p>
-                            <p class="text-xs text-slate-600">Pemesan: <strong>${order.nama}</strong> (${order.wa}) • Tanggal: ${order.tanggal} • ${order.peserta} Orang</p>
+                            <span class="px-2 py-1 rounded bg-amber-500/20 text-amber-300 font-bold">Wajib</span>
                         </div>
-                        ${order.status !== 'Terkonfirmasi Admin' ? `
-                            <button onclick="confirmTourOrder(${idx})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shrink-0">
-                                <i class="fa-solid fa-check mr-1"></i> Konfirmasi
-                            </button>
-                        ` : ''}
-                    </div>
-                `).join('');
-            }
-
-            // Render Pesanan Suvenir
-            const shopContainer = document.getElementById('adminShopList');
-            if (shopOrders.length === 0) {
-                shopContainer.innerHTML = '<p class="text-sm text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-slate-200">Belum ada pesanan suvenir yang masuk.</p>';
-            } else {
-                shopContainer.innerHTML = shopOrders.map((order, idx) => `
-                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-                        <div>
-                            <div class="flex items-center gap-2 mb-1">
-                                <span class="text-xs font-extrabold bg-slate-800 text-white px-2 py-0.5 rounded">${order.id}</span>
-                                <span class="text-xs font-bold ${order.status === 'Siap Dikirim' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'} px-2.5 py-0.5 rounded-full">${order.status}</span>
+                        <div class="p-3 rounded-xl bg-emerald-950/80 border border-emerald-800 flex justify-between items-center">
+                            <div>
+                                <p class="font-bold text-sky-300">Kenduri Laot (Musim Peralihan Angin)</p>
+                                <p class="text-emerald-200/80">Doa bersama pesisir & larangan melaut 3 hari di Lhok setempat</p>
                             </div>
-                            <p class="font-bold text-slate-900 text-sm">${order.items}</p>
-                            <p class="text-xs text-slate-600">Pembeli: <strong>${order.nama}</strong> (${order.wa}) • Total: <strong class="text-emerald-700">Rp ${order.total.toLocaleString('id-ID')}</strong></p>
+                            <span class="px-2 py-1 rounded bg-sky-500/20 text-sky-300 font-bold">Adat Pesisir</span>
                         </div>
-                        ${order.status !== 'Siap Dikirim' ? `
-                            <button onclick="confirmShopOrder(${idx})" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shrink-0">
-                                <i class="fa-solid fa-truck-fast mr-1"></i> Proses Kirim
-                            </button>
-                        ` : ''}
+                        <div class="p-3 rounded-xl bg-emerald-950/80 border border-emerald-800 flex justify-between items-center">
+                            <div>
+                                <p class="font-bold text-emerald-300">Kenduri Blang (Awal Musim Tanam Padi)</p>
+                                <p class="text-emerald-200/80">Ritual syukur irigasi sawah bersama Keujruen Blang di Gayo & Aceh Besar</p>
+                            </div>
+                            <span class="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">Adat Tani</span>
+                        </div>
                     </div>
-                `).join('');
-            }
-        }
-    </script>
-</body>
-</html>
+                </div>
+            </div>
+
+            <!-- Baris 2: Panduan Adab (Fitur 19), Masjid/Musala (Fitur 21), Kuliner Halal (Fitur 22), Edukasi Budaya (Fitur 24) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- Panduan Adab Wisata (Fitur 19) -->
+                <div class="bg-emerald-900/40 border border-emerald-700/60 p-6 rounded-3xl">
+                    <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-lg mb-4">
+                        <i class="fa-solid fa-hands-praying"></i>
+                    </div>
+                    <h4 class="font-bold text-lg mb-2">Panduan Adab Wisata</h4>
+                    <ul class="text-xs text-emerald-100/85 space-y-2 leading-relaxed">
+                        <li>• <strong>Busana Syar'i:</strong> Menutup aurat, tidak ketat/transparan di seluruh area publik & pantai.</li>
+                        <li>• <strong>Masjid & Makam Ulama:</strong> Melepas alas kaki, menjaga ketenangan, dan izin saat memotret.</li>
+                        <li>• <strong>Sapaan Lokal:</strong> Mengucapkan salam <em>"Assalamu'alaikum"</em> saat bertamu ke gampong.</li>
+                    </ul>
+                </div>
+
+                <!-- Masjid & Musala Sekitar Destinasi (Fitur 21) -->
+                <div class="bg-emerald-900/40 border border-emerald-700/60 p-6 rounded-3xl">
+                    <div class="w-11 h-11 rounded-2xl bg-sky-500/20 text-sky-300 flex items-center justify-center text-lg mb-4">
+                        <i class="fa-solid fa-mosque"></i>
+                    </div>
+                    <h4 class="font-bold text-lg mb-2">Masjid & Musala Wisata</h4>
+                    <ul class="text-xs text-emerald-100/85 space-y-2 leading-relaxed">
+                        <li>• <strong>Sabang (Iboih):</strong> Masjid Babussalam Iboih (150m dari dermaga).</li>
+                        <li>• <strong>Lampuuk:</strong> Masjid Rahmatullah Lampuuk (ikon saksi tsunami).</li>
+                        <li>• <strong>Takengon:</strong> Masjid Agung Ruhama & musala di setiap kebun kopi.</li>
+                        <li>• <strong>Leuser (Ketambe):</strong> Musala Al-Ikhlas Ketambe (pintu masuk rimba).</li>
+                    </ul>
+                </div>
+
+                <!-- Kuliner Halal Terverifikasi (Fitur 22) -->
+                <div class="bg-emerald-900/40 border border-emerald-700/60 p-6 rounded-3xl">
+                    <div class="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center text-lg mb-4">
+                        <i class="fa-solid fa-utensils"></i>
+                    </div>
+                    <h4 class="font-bold text-lg mb-2">Kuliner Halal Terverifikasi</h4>
+                    <ul class="text-xs text-emerald-100/85 space-y-2 leading-relaxed">
+                        <li>• <strong>Kuah Beulangong:</strong> Gulai daging sapi/kambing khas Aceh Besar (100% Halal MPU).</li>
+                        <li>• <strong>Pengat Depik:</strong> Ikan endemik Danau Lut Tawar dimasak bumbu Gayo.</li>
+                        <li>• <strong>Mie Aceh Kepiting & Sate Matang:</strong> Tersedia di warung bersertifikat halal.</li>
+                    </ul>
+                </div>
+
+                <!-- Edukasi Budaya & Sejarah Aceh (Fitur 24) -->
+                <div class="bg-emerald-900/40 border border-emerald-700/60 p-6 rounded-3xl">
+                    <div class="w-11 h-11 rounded-2xl bg-purple-500/20 text-purple-300 flex items-center justify-center text-lg mb-4">
+                        <i class="fa-solid fa-book-quran"></i>
+                    </div>
+                    <h4 class="font-bold text-lg mb-2">Edukasi Budaya Aceh</h4>
+                    <ul class="text-xs text-emerald-100/85 space-y-2 leading-relaxed">
+                        <li>• <strong>Peumulia Jamee:</strong> Tradisi memuliakan tamu sebagai bagian dari iman masyarakat Aceh.</li>
+                        <li>• <strong>Tari Saman & Ratoh Jaroe:</strong> War
